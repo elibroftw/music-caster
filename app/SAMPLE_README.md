@@ -33,7 +33,7 @@ you would list some things related to understanding said cryptocurrency.
 
 ### Libraries
 
-- [Tauri (JS)](https://tauri.studio/docs/api/js/)
+- [Tauri (JS)](https://tauri.app/docs/api/js/)
 - [Tauri (Rust)](https://docs.rs/tauri/)
 - [React Icons](https://react-icons.github.io/react-icons)
 - [Mantine Docs](https://mantine.dev/pages/basics/)
