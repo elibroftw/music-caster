@@ -58,30 +58,26 @@ cd ~/bin/music-caster
 
 Here are Music Caster specific keyboard shortcuts aside from the global media hot-keys.
 
-| **Shortcut**           | **Window** | **Behaviour**                  |
-|------------------------|------------|--------------------------------|
-| Ctrl + Shift + Alt + M | Global     | Activate Main Window           |
-| Ctrl + (Shift) + }     | Main       | Toggle mini-mode               |
-| Esc                    | Main       | Close Window                   |
-| Ctrl + Shift + Q       | Main       | Exit Program                   |
-| Scroll                 | Main       | Volume and Progress Bar        |
-| ⬆ / A                  | Main       | Decrease Volume by 5%          |
-| ⬇ / D                  | Main       | Increase Volume by 5%          |
-| #                      | Main       | Set Volume to # * 10%          |
-| K                      | Main       | Pause / Resume / Start Playing |
-| Shift + N              | Main       | Next Track                     |
-| Shift + P / Shift + B  | Main       | Previous Track                 |
-| J                      | Main       | Rewind 5 seconds               |
-| L                      | Main       | Fast-forward 5 seconds         |
-| Ctrl + R               | Main       | Cycle Repeat                   |
-| Ctrl + M               | Main       | Mute                           |
-| Ctrl + 1               | Main       | Go to Tab 1 (Queue)            |
-| Ctrl + 2               | Main       | Go to Tab 2 (URL)              |
-| Ctrl + 3               | Main       | Go to Tab 3 (Library)          |
-| Ctrl + 4               | Main       | Go to Tab 4 (Playlists)        |
-| Ctrl + 5               | Main       | Go to Tab 5 (Timer)            |
-| Ctrl + 6               | Main       | Go to Tab 6 (Metadata)         |
-| Ctrl + 7               | Main       | Go to Tab 7 (Settings)         |
+| **Shortcut**     | **Window** | **Behaviour**                    |
+|------------------|------------|----------------------------------|
+| Ctrl + Shift + Q | Main       | Exit Program                     |
+| Ctrl + J         | Main       | Toggle light / dark theme        |
+| Scroll           | Main       | Volume and Progress Bar          |
+| ⬆ / D           | Main       | Increase Volume by 5%            |
+| ⬇ / A           | Main       | Decrease Volume by 5%            |
+| #                | Main       | Set Volume to # * 10%            |
+| K                | Main       | Pause / Resume / Start Playing   |
+| Shift + N        | Main       | Next Track                       |
+| Shift + P / B    | Main       | Previous Track                   |
+| J                | Main       | Rewind 5 seconds                 |
+| L                | Main       | Fast-forward 5 seconds           |
+| Ctrl + R         | Main       | Cycle Repeat                     |
+| Ctrl + M         | Main       | Mute                             |
+| Ctrl + 1         | Main       | Go to the Queue tab              |
+| Ctrl + 2         | Main       | Stream a URL                     |
+| Ctrl + 3         | Main       | Go to the Music Library tab      |
+| Ctrl + 5         | Main       | Sleep Timer                      |
+| Ctrl + 7         | Main       | Settings                         |
 
 ### Editing `settings.json`
 
@@ -133,6 +129,93 @@ source .venv/bin/activate  # Non-Windows
 ### Resources
 
 - [Generate sound waves for any audio file](https://gist.github.com/elibroftw/0fc6ed102dbe3f99863829a7e989dcc2)
+- [Tauri (JS)](https://tauri.app/docs/api/js/)
+- [Tauri (Rust)](https://docs.rs/tauri/)
+- [React Icons](https://react-icons.github.io/react-icons)
+- [Mantine Docs](https://mantine.dev/pages/basics/)
+  - Styling (X.module.css`)
+    - `import classes from './TitleBar.module.css';`
+    - `className={classes.myClass}`
+    - Use `@mixin light` for normal classes and `@mixin light-root` on `:root` or `html`
+- [Mantine Default Theme](https://github.com/mantinedev/mantine/blob/master/src/mantine-styles/src/theme/default-theme.ts)
+- [react-18next Trans Component](https://react.i18next.com/latest/trans-component)
+- [VS Code](https://code.visualstudio.com/) + [Tauri Extension](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer Extension](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+
+### App Icons
+
+```sh
+pnpm tauri icon path\to\image.ext --output .\src-tauri\icons\
+```
+
+This will overwrite images in .\src-tauri\icons so ensure you are using `git`
+
+### System Tray Creating Ico Files
+
+This only applies when your source icon is not an ico.
+I suggest keeping source images in the `git` repo.
+
+```sh
+pnpm tauri icon .\src-tauri\icons\SystemTray1.png --output .\src-tauri\icons\SystemTray1
+```
+
+After running this, simply rename the ico file in the new directory and move it one level up.
+All `.\src-tauri\icons\SystemTray*\` directories are ignored in [`.gitignore`](./.gitignore)
+
+### Implementing Auto-Update
+
+[Watch Tauri Part 10](https://youtu.be/ZXjlZBisYPQ)
+
+These sample projects/code are licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) so you
+do not need to worry about violating copyright. The backends can convert a GitHub releases API response
+into a Tauri-Updater friendly JSON response with a 5 minute cache and room for custom logic.
+
+If you are using private repositories, you will need an API key from GitHub otherwise you will get 403ed.
+
+- [Python Flask sample code](https://github.com/elibroftw/website/blob/master/blueprints/tauri_releases.py)
+- [Rust Rocket sample code](https://github.com/elibroftw/rust-backend-tutorials/blob/master/src/tauri_releases.rs)
+
+There are notes in the code for where to place custom version and platform checking logic. An example of custom logic is if you want to return the latest version only for certain app versions and another version for older app versions.
+
+To test if auto-update works, in your `tauri.conf.json` file, add a localhost url like "http://[::1]:5001/tauri-releases/google-keep-desktop/{{target}}/{{current_version}}" to the start of the endpoints array. Your app version MUST be lower than the latest available version since the Tauri updater will perform a version check on any valid json response.
+
+### Calling Rust from the Frontend
+
+```rs
+#[tauri::command]
+fn command1(window: tauri::Window) {
+  println!("I was invoked from JS!");
+}
+
+#[tauri::command]
+fn command2(arg: String) -> String {
+  println!("I was invoked from JS!");
+  return "hi frontend".into();
+}
+
+tauri::Builder::default()
+  // ...
+  .invoke_handler(tauri::generate_handler![command1, command2])
+  // ...
+```
+
+```js
+import { invoke } from '@tauri-apps/api/tauri'
+// or const invoke = window.__TAURI_INTERNALS__.invoke
+// in an async function...
+await invoke('command1');
+await invoke('command2', {arg: 'two'}).then(msg => console.log(msg));
+// ...
+```
+
+### How to Upgrade Mantine?
+
+```sh
+pnpm upgrade --pattern *mantine*
+```
+
+### Playing Audio and Video
+
+> If your app plays audio/video you need to enable tauri.conf.json > tauri > bundle > appimage > bundleMediaFramework. This will increase the size of the AppImage bundle to include additional gstreamer files needed for media playback. This flag is currently only supported on Ubuntu build systems.
 
 ## Upgrading Python Version
 

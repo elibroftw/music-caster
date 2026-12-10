@@ -449,6 +449,13 @@ pub async fn api_exit(state: State<'_, DaemonState>) -> Result<PlayerStatus, Str
     .map_err(|e| e.to_string())
 }
 
+/// quit the app through the normal run-event path (Ctrl+Shift+Q) so the daemon is shut
+/// down and the window closes, instead of the hide-only behaviour of the close button
+#[tauri::command]
+pub fn api_exit_app(app: tauri::AppHandle) {
+  app.exit(0);
+}
+
 #[tauri::command]
 pub async fn api_change_setting(
   state: State<'_, DaemonState>,

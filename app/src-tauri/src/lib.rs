@@ -248,6 +248,7 @@ pub fn run() {
       api_get_state,
       api_play_uris,
       api_exit,
+      api_exit_app,
       api_change_setting,
       api_set_volume,
       api_refresh_devices,

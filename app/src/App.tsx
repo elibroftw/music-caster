@@ -16,6 +16,7 @@ import { ImCross } from 'react-icons/im';
 import classes from './App.module.css';
 import MusicCasterAPI, { PlayerState } from './common/commands';
 import { MusicCasterAPIContext, PlayerStateContext } from './common/contexts';
+import { SEEK_STEP, clampVolume, seekTarget, stepVolume, volumeFromDigit } from './common/shortcuts';
 import { fmtError, useLocalForage } from './common/utils';
 import PlaybackAside from './components/PlaybackAside';
 import { useTauriContext } from './tauri/TauriProvider';
@@ -30,7 +31,6 @@ export default function () {
 	const { usingCustomTitleBar } = useTauriContext();
 	const { toggleColorScheme } = useMantineColorScheme();
 	const colorScheme = useComputedColorScheme();
-	useHotkeys([['ctrl+J', toggleColorScheme]]);
 
 	const [activeTab, setActiveTab] = useState<string | null>('queue');
 	// on narrow windows the playback aside is hidden and its content moves into a tab instead.
@@ -44,13 +44,94 @@ export default function () {
 		// the playing tab disappears when the aside comes back, so don't stay on it
 		if (!asideHidden && activeTab === 'playing') setActiveTab('queue');
 	}, [asideHidden]);
-	const [trayAction, setTrayAction] = useState<string | null>(null);
+	// a one-shot command for PlaybackAside (open a modal, etc.), set by the tray menu or a shortcut
+	const [uiAction, setUiAction] = useState<string | null>(null);
 	// TODO: the player state should not be updated so often
 	// Rather, keep track of each state independently, and try best to reduce re-renders
 	// e.g. the queue is usually the same, therefore, we need a way to "diff" states.
 	const [playerState, setPlayerState] = useState<PlayerState | null>(null);
 	const [update, setUpdate] = useState<tauriUpdater.Update | null>(null);
 	const api = new MusicCasterAPI();
+
+	// shortcuts act on the state the UI is already showing, so no extra polling is needed
+	const [preMuteVolume, setPreMuteVolume] = useLocalForage('preMuteVolume', 20);
+
+	const runAction = async (action: () => Promise<unknown>, description: string) => {
+		try {
+			await action();
+		} catch (error) {
+			tauriLogger.error(`Shortcut "${description}" failed: ${fmtError(error)}`);
+		}
+	};
+
+	// the player state poll lags behind held keys, so remember the last requested value until
+	// the daemon reports a new one; otherwise every repeat would aim at the same target
+	const pendingVolume = useRef<number | null>(null);
+	const pendingSeek = useRef<number | null>(null);
+	useEffect(() => { pendingVolume.current = null; }, [playerState?.volume]);
+	useEffect(() => { pendingSeek.current = null; }, [playerState?.track_position]);
+
+	const currentVolume = () => pendingVolume.current ?? clampVolume(playerState?.volume ?? 0);
+	const changeVolume = (volume: number) => {
+		pendingVolume.current = clampVolume(volume);
+		return runAction(() => api.setVolume(clampVolume(volume)), 'change volume');
+	};
+	const skipTrack = (direction: 'next' | 'prev') => runAction(() => api[direction](), `${direction} track`);
+	const seekBy = (delta: number) => {
+		const position = pendingSeek.current ?? playerState?.track_position ?? 0;
+		const target = seekTarget(position, delta, playerState?.track_length ?? 0);
+		pendingSeek.current = target;
+		return runAction(() => api.seek(target), 'seek');
+	};
+	const togglePlayPause = () => runAction(
+		() => playerState?.status === 'PLAYING' ? api.pause() : api.play(),
+		'play/pause'
+	);
+	// mute is a volume of zero; the volume to come back to is remembered across launches
+	const toggleMute = () => {
+		const volume = currentVolume();
+		if (volume > 0) {
+			setPreMuteVolume(volume);
+			return changeVolume(0);
+		}
+		return changeVolume(preMuteVolume > 0 ? preMuteVolume : 20);
+	};
+	// the modals live in PlaybackAside, which only exists inside the playing tab on narrow windows
+	const openPlaybackModal = (action: string) => {
+		if (asideHidden) setActiveTab('playing');
+		setUiAction(action);
+	};
+
+	/** ignore auto-repeat so holding a shortcut cannot skip a dozen tracks or spam the daemon */
+	const once = (action: () => void) => (event: KeyboardEvent) => {
+		if (!event.repeat) action();
+	};
+
+	// in-window shortcuts; see the README table. useHotkeys ignores input, textarea, and select
+	// elements, so typing these letters in a search box or the metadata editor stays inert.
+	// volume steps keep auto-repeat because holding the key should ramp the volume
+	useHotkeys([
+		['mod+J', toggleColorScheme],
+		['k', once(togglePlayPause)],
+		['shift+n', once(() => skipTrack('next'))],
+		['shift+p', once(() => skipTrack('prev'))],
+		['shift+b', once(() => skipTrack('prev'))],
+		['j', once(() => seekBy(-SEEK_STEP))],
+		['l', once(() => seekBy(SEEK_STEP))],
+		['ctrl+r', once(() => runAction(() => api.toggleRepeat(), 'cycle repeat'))],
+		['ctrl+m', once(toggleMute)],
+		['ctrl+shift+q', once(() => runAction(() => api.exitApp(), 'exit program'))],
+		['arrowup', () => changeVolume(stepVolume(currentVolume(), 1))],
+		['arrowdown', () => changeVolume(stepVolume(currentVolume(), -1))],
+		['a', () => changeVolume(stepVolume(currentVolume(), -1))],
+		['d', () => changeVolume(stepVolume(currentVolume(), 1))],
+		...Array.from('0123456789', (digit, value): [string, (event: KeyboardEvent) => void] => [digit, once(() => changeVolume(volumeFromDigit(value)))]),
+		['ctrl+1', once(() => setActiveTab('queue'))],
+		['ctrl+2', once(() => openPlaybackModal('url-play'))],
+		['ctrl+3', once(() => setActiveTab('library'))],
+		['ctrl+5', once(() => openPlaybackModal('timer-set'))],
+		['ctrl+7', once(() => openPlaybackModal('settings'))],
+	]);
 
 	const installUpdate = async (update: tauriUpdater.Update) => {
 		let contentLength = 0;
@@ -180,9 +261,9 @@ export default function () {
 			const promise = tauriEvent.listen('systemTray', ({ payload }: { payload: { message: string } }) => {
 				const action = payload.message;
 				if (action === 'url-play' || action === 'url-queue' || action === 'url-next') {
-					setTrayAction(action);
+					setUiAction(action);
 				} else if (action === 'timer-set') {
-					setTrayAction('timer-set');
+					setUiAction('timer-set');
 				} else if (action === 'playlists-tab') {
 					setActiveTab('library');
 				} else {
@@ -305,7 +386,7 @@ export default function () {
 										{/* bounded height so PlaybackAside's track info block yields space to the
 										    playback controls instead of pushing them below the fold */}
 										<div className={classes.playingTab}>
-											<PlaybackAside trayAction={trayAction} onTrayActionConsumed={() => setTrayAction(null)} onInstallUpdate={update ? () => installUpdate(update) : undefined} />
+											<PlaybackAside uiAction={uiAction} onUiActionConsumed={() => setUiAction(null)} onInstallUpdate={update ? () => installUpdate(update) : undefined} />
 										</div>
 									</Tabs.Panel>
 								)}
@@ -323,7 +404,7 @@ export default function () {
 
 					{!asideHidden && (
 						<AppShell.Aside className={classes.titleBarAdjustedHeight} p='md'>
-							<PlaybackAside trayAction={trayAction} onTrayActionConsumed={() => setTrayAction(null)} onInstallUpdate={update ? () => installUpdate(update) : undefined} />
+							<PlaybackAside uiAction={uiAction} onUiActionConsumed={() => setUiAction(null)} onInstallUpdate={update ? () => installUpdate(update) : undefined} />
 						</AppShell.Aside>
 					)}
 

@@ -14,7 +14,8 @@ import { TbArrowsShuffle, TbBrandGithub, TbClock, TbDots, TbDownload, TbFileImpo
 import { AUDIO_EXTENSIONS, PlayAction, type WebUrl } from '../common/commands';
 import { MusicCasterAPIContext, PlayerStateContext } from '../common/contexts';
 import { formatTime } from '../common/format';
-import { fmtError } from '../common/utils';
+import { SEEK_STEP, seekTarget, stepVolume } from '../common/shortcuts';
+import { fmtError, useWheelStep } from '../common/utils';
 import SettingsModal from './SettingsModal';
 
 interface Track {
@@ -39,13 +40,14 @@ enum ActiveModal {
 }
 
 interface PlaybackAsideProps {
-	trayAction: string | null;
-	onTrayActionConsumed: () => void;
+	/** one-shot ui command from the tray menu or a keyboard shortcut */
+	uiAction: string | null;
+	onUiActionConsumed: () => void;
 	// present only when an update is available; installs it and relaunches
 	onInstallUpdate?: () => void;
 }
 
-export default function PlaybackAside({ trayAction, onTrayActionConsumed, onInstallUpdate }: PlaybackAsideProps) {
+export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallUpdate }: PlaybackAsideProps) {
 	const { t } = useTranslation();
 	const playerState = useContext(PlayerStateContext);
 	const daemonLoading = playerState === null || playerState.status === 'NOT_RUNNING';
@@ -243,21 +245,23 @@ export default function PlaybackAside({ trayAction, onTrayActionConsumed, onInst
 	}, []);
 
 	useEffect(() => {
-		if (!trayAction) return;
-		if (trayAction === 'timer-set') {
+		if (!uiAction) return;
+		if (uiAction === 'timer-set') {
 			setActiveModal(ActiveModal.Timer);
-		} else if (trayAction === 'url-play') {
+		} else if (uiAction === 'settings') {
+			setActiveModal(ActiveModal.Settings);
+		} else if (uiAction === 'url-play') {
 			streamURLForm.setFieldValue('action', PlayAction.PLAY);
 			setActiveModal(ActiveModal.StreamURL);
-		} else if (trayAction === 'url-queue') {
+		} else if (uiAction === 'url-queue') {
 			streamURLForm.setFieldValue('action', PlayAction.QUEUE);
 			setActiveModal(ActiveModal.StreamURL);
-		} else if (trayAction === 'url-next') {
+		} else if (uiAction === 'url-next') {
 			streamURLForm.setFieldValue('action', PlayAction.PLAY_NEXT);
 			setActiveModal(ActiveModal.StreamURL);
 		}
-		onTrayActionConsumed();
-	}, [trayAction]);
+		onUiActionConsumed();
+	}, [uiAction]);
 
 	useEffect(() => {
 		const fetchAlbumArt = async () => {
@@ -334,6 +338,29 @@ export default function PlaybackAside({ trayAction, onTrayActionConsumed, onInst
 			setPendingVolume(null);
 		}
 	};
+
+	const volumeWheelRef = useRef<HTMLDivElement>(null);
+	const seekWheelRef = useRef<HTMLDivElement>(null);
+
+	// scrolling over the sliders steps them, as the legacy UI did. The pending values keep
+	// the handler instant instead of waiting for the next player state poll
+	useWheelStep(volumeWheelRef, direction => {
+		const volume = stepVolume(pendingVolume ?? playerState?.volume ?? 0, direction);
+		setPendingVolume(volume);
+		void handleVolumeChangeEnd(volume);
+	}, !daemonLoading);
+
+	useWheelStep(seekWheelRef, direction => {
+		const position = pendingPosition ?? playerState?.track_position ?? 0;
+		const target = seekTarget(position, direction * SEEK_STEP, playerState?.track_length ?? 0);
+		if (target === position) return;
+		setPendingPosition(target);
+		lastSeekAt.current = Date.now();
+		api.seek(target).catch(error => {
+			console.error('Failed to seek:', error);
+			setPendingPosition(null);
+		});
+	}, !daemonLoading);
 
 	const handleToggleRepeat = async () => {
 		try {
@@ -729,7 +756,7 @@ export default function PlaybackAside({ trayAction, onTrayActionConsumed, onInst
 					<Stack gap='xs'>
 						<Group>
 							<ActionIcon size='sm' variant='default'><TbVolume size={16} /></ActionIcon>
-							<Box style={{ flex: 1 }}>
+							<Box style={{ flex: 1 }} ref={volumeWheelRef}>
 								<Slider
 									min={0}
 									max={100}
@@ -758,16 +785,18 @@ export default function PlaybackAside({ trayAction, onTrayActionConsumed, onInst
 										</>
 								}
 							</Group>
-							<Slider
-								min={0}
-								max={Math.floor(playerState?.track_length || 0)}
-								value={displayedPosition}
-								step={1}
-								label={formatTime}
-								disabled={daemonLoading}
-								onChange={handleScrub}
-								onChangeEnd={handleScrubEnd}
-							/>
+							<div ref={seekWheelRef}>
+								<Slider
+									min={0}
+									max={Math.floor(playerState?.track_length || 0)}
+									value={displayedPosition}
+									step={1}
+									label={formatTime}
+									disabled={daemonLoading}
+									onChange={handleScrub}
+									onChangeEnd={handleScrubEnd}
+								/>
+							</div>
 						</Stack>
 					</Box>
 

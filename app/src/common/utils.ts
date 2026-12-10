@@ -1,7 +1,8 @@
 /** @file functions useful for all react projects */
 import Cookies from 'js-cookie';
 import localforage from 'localforage';
-import { Dispatch, SetStateAction, useEffect, useLayoutEffect, useState } from 'react';
+import { Dispatch, RefObject, SetStateAction, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
+import { wheelDirection } from './shortcuts';
 export { localforage };
 
 export const IS_DEVELOPMENT = import.meta.env.MODE === 'development';
@@ -134,4 +135,32 @@ export function arraysEqual<T>(a: T[], b: T[]) {
 		if (a[i] !== b[i]) return false;
 	}
 	return true;
+}
+
+/**
+ * Wheel handling for one element, calling `onStep` once per notch.
+ *
+ * `onWheel` in React is passive, so the page would scroll behind the element while its
+ * value changes; a native listener is the only way to `preventDefault`. The callback goes
+ * through `useEffectEvent`, so the listener is attached once and still sees current state.
+ */
+export function useWheelStep(
+	ref: RefObject<HTMLElement | null>,
+	onStep: (direction: 1 | -1) => void,
+	enabled = true
+) {
+	const step = useEffectEvent(onStep);
+	useEffect(() => {
+		const element = ref.current;
+		if (!element || !enabled) return;
+		const handleWheel = (event: WheelEvent) => {
+			const direction = wheelDirection(event.deltaY);
+			// horizontal scrolling and pinch gestures are not volume/seek input
+			if (direction === 0) return;
+			event.preventDefault();
+			step(direction);
+		};
+		element.addEventListener('wheel', handleWheel, { passive: false });
+		return () => element.removeEventListener('wheel', handleWheel);
+	}, [ref, enabled]);
 }

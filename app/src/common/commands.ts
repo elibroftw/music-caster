@@ -218,6 +218,11 @@ class MusicCasterAPI {
 		return invoke<PlayerState>('api_exit');
 	}
 
+	/** quit the whole app the way the tray's Exit item does, shutting the daemon down too */
+	async exitApp(): Promise<void> {
+		return invoke<void>('api_exit_app');
+	}
+
 	async changeSetting(settingName: string, value: any): Promise<string> {
 		return invoke<string>('api_change_setting', { settingName, value });
 	}

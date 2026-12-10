@@ -1,6 +1,6 @@
 {
   "name": "music-caster",
-  "version": "6.4.6",
+  "version": "6.4.7",
   "type": "module",
   "private": true,
   "dependencies": {
@@ -84,9 +84,9 @@
     "postcss-simple-vars": "^7.0.1",
     "rollup-plugin-visualizer": "^7.0.1",
     "selenium-webdriver": "^4.46.0",
-    "terser": "^5.49.2",
+    "terser": "^5.51.4",
     "toml": "^5.0.0",
-    "vite": "^8.2.1"
+    "vite": "^8.4.2"
   },
   "overrides": {
     "mocha": {
