@@ -7,7 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { QRCodeSVG } from 'qrcode.react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IoMusicalNotes } from 'react-icons/io5';
 import { TbArrowsShuffle, TbBrandGithub, TbClock, TbDots, TbDownload, TbFileImport, TbFileText, TbFolderOpen, TbInfoCircle, TbLink, TbPlayerPauseFilled, TbPlayerPlayFilled, TbPlayerSkipBackFilled, TbPlayerSkipForwardFilled, TbPin, TbRepeat, TbRepeatOff, TbRepeatOnce, TbSettings, TbVolume, TbWorld, TbWorldOff } from 'react-icons/tb';
@@ -45,9 +45,36 @@ interface PlaybackAsideProps {
 	onUiActionConsumed: () => void;
 	// present only when an update is available; installs it and relaunches
 	onInstallUpdate?: () => void;
+	/** open the music library filtered to a single artist */
+	onArtistClick?: (artist: string) => void;
 }
 
-export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallUpdate }: PlaybackAsideProps) {
+function ArtistLinks({ artists, onArtistClick }: { artists: string, onArtistClick?: (artist: string) => void }) {
+	const names = artists.split(',').map(name => name.trim()).filter(Boolean);
+	if (names.length === 0) return null;
+	return (
+		<>
+			{names.map((name, index) => (
+				<Fragment key={`${name}-${index}`}>
+					{index > 0 && ', '}
+					{onArtistClick ? (
+						<Anchor
+							component='button'
+							type='button'
+							c='inherit'
+							underline='hover'
+							onClick={() => onArtistClick(name)}
+						>
+							{name}
+						</Anchor>
+					) : name}
+				</Fragment>
+			))}
+		</>
+	);
+}
+
+export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallUpdate, onArtistClick }: PlaybackAsideProps) {
 	const { t } = useTranslation();
 	const playerState = useContext(PlayerStateContext);
 	const daemonLoading = playerState === null || playerState.status === 'NOT_RUNNING';
@@ -616,7 +643,7 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 													<Skeleton height={13} width='50%' />
 												</> : <>
 													<Text fz={13} c='dimmed' lineClamp={1} title={playerState.artist || undefined}>
-														{playerState.artist || ''}
+														<ArtistLinks artists={playerState.artist || ''} onArtistClick={onArtistClick} />
 													</Text>
 													<Text fz={13} c='dimmed' lineClamp={1} title={playerState.album || undefined}>
 														{playerState.album === playerState.title ? 'Single' : (playerState.album || '')}
@@ -677,7 +704,7 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 													{playerState.title || 'Nothing Playing'}
 												</Text>
 												<Text size='sm' fw={500} ta='center' lineClamp={2} title={playerState.artist || undefined} style={{ wordBreak: 'break-word' }}>
-													{playerState.artist || ''}
+													<ArtistLinks artists={playerState.artist || ''} onArtistClick={onArtistClick} />
 												</Text>
 												<Text size='sm' fw={500} ta='center' lineClamp={2} title={playerState.album || undefined} style={{ wordBreak: 'break-word' }}>
 													{playerState.album === playerState.title ? 'Single' : (playerState.album || '')}

@@ -33,7 +33,12 @@ const normalizeGenreAliases = (value: string) => value.replace(
 	'drumandbass',
 );
 
-export default function MusicLibrary() {
+interface MusicLibraryProps {
+	search: string;
+	onSearchChange: (search: string) => void;
+}
+
+export default function MusicLibrary({ search, onSearchChange: setSearch }: MusicLibraryProps) {
 	const { t } = useTranslation();
 	const playerState = useContext(PlayerStateContext);
 	const api = useContext(MusicCasterAPIContext)!;
@@ -42,7 +47,6 @@ export default function MusicLibrary() {
 	const [tracks, setTracks] = useState<Track[]>([]);
 	const [sortColumn, setSortColumn] = useState<keyof Track | null>(null);
 	const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
-	const [search, setSearch] = useState('');
 	const [editingTrack, setEditingTrack] = useState<Track | null>(null);
 	// bumped after a metadata save so the daemon-served thumbnails (sent with a
 	// long max-age) aren't served from the browser cache

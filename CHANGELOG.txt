@@ -1,5 +1,8 @@
 Music Caster Changelog
 
+6.4.8
+- [Feat] Click artist in playback to search Music Library
+
 6.4.7
 - [Fix] Keyboard shortcuts
 

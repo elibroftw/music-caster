@@ -33,6 +33,11 @@ export default function () {
 	const colorScheme = useComputedColorScheme();
 
 	const [activeTab, setActiveTab] = useState<string | null>('queue');
+	const [librarySearch, setLibrarySearch] = useState('');
+	const searchArtistInLibrary = (artist: string) => {
+		setLibrarySearch(`artist:${artist}`);
+		setActiveTab('library');
+	};
 	// on narrow windows the playback aside is hidden and its content moves into a tab instead.
 	// this media query, not AppShell's breakpoint, is the single source of truth so the CSS
 	// collapse and the tab's existence can never disagree
@@ -386,7 +391,7 @@ export default function () {
 										{/* bounded height so PlaybackAside's track info block yields space to the
 										    playback controls instead of pushing them below the fold */}
 										<div className={classes.playingTab}>
-											<PlaybackAside uiAction={uiAction} onUiActionConsumed={() => setUiAction(null)} onInstallUpdate={update ? () => installUpdate(update) : undefined} />
+											<PlaybackAside uiAction={uiAction} onUiActionConsumed={() => setUiAction(null)} onInstallUpdate={update ? () => installUpdate(update) : undefined} onArtistClick={searchArtistInLibrary} />
 										</div>
 									</Tabs.Panel>
 								)}
@@ -394,7 +399,7 @@ export default function () {
 									<Queue />
 								</Tabs.Panel>
 								<Tabs.Panel value='library' pt='md'>
-									<MusicLibrary />
+									<MusicLibrary search={librarySearch} onSearchChange={setLibrarySearch} />
 								</Tabs.Panel>
 							</Tabs>
 						</ErrorBoundary>
@@ -404,7 +409,7 @@ export default function () {
 
 					{!asideHidden && (
 						<AppShell.Aside className={classes.titleBarAdjustedHeight} p='md'>
-							<PlaybackAside uiAction={uiAction} onUiActionConsumed={() => setUiAction(null)} onInstallUpdate={update ? () => installUpdate(update) : undefined} />
+							<PlaybackAside uiAction={uiAction} onUiActionConsumed={() => setUiAction(null)} onInstallUpdate={update ? () => installUpdate(update) : undefined} onArtistClick={searchArtistInLibrary} />
 						</AppShell.Aside>
 					)}
 
