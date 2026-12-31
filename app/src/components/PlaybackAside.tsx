@@ -1,6 +1,6 @@
 import { ActionIcon, Alert, Anchor, Box, Button, Flex, Group, HoverCard, Image, Loader, Modal, Paper, Radio, Select, SimpleGrid, Skeleton, Slider, Stack, Text, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { useElementSize, useMediaQuery } from '@mantine/hooks';
+import { useElementSize, useLocalStorage, useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { appLogDir, join } from '@tauri-apps/api/path';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -38,6 +38,13 @@ enum ActiveModal {
 	StreamURL,
 	FilePicker,
 }
+
+interface FilePickerSettings {
+	source: 'files' | 'folders';
+	action: PlayAction;
+}
+
+const DEFAULT_FILE_PICKER_SETTINGS: FilePickerSettings = { source: 'files', action: PlayAction.PLAY };
 
 interface PlaybackAsideProps {
 	/** one-shot ui command from the tray menu or a keyboard shortcut */
@@ -82,8 +89,14 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 
 	const [activeModal, setActiveModal] = useState(ActiveModal.None);
 	const closeModal = () => setActiveModal(ActiveModal.None);
-	const [pickSource, setPickSource] = useState<'files' | 'folders'>('files');
-	const [pickAction, setPickAction] = useState<PlayAction>(PlayAction.PLAY);
+	const [filePickerSettings, setFilePickerSettings] = useLocalStorage({
+		key: 'music-caster:file-picker-settings',
+		defaultValue: DEFAULT_FILE_PICKER_SETTINGS,
+		getInitialValueInEffect: false,
+	});
+	const pickSource = filePickerSettings?.source === 'folders' ? 'folders' : 'files';
+	const savedAction = filePickerSettings?.action;
+	const pickAction = savedAction === PlayAction.QUEUE || savedAction === PlayAction.PLAY_NEXT ? savedAction : PlayAction.PLAY;
 	const [picking, setPicking] = useState(false);
 	const [timerAction, setTimerAction] = useState('stop');
 	const [timerInput, setTimerInput] = useState('');
@@ -172,7 +185,8 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 	};
 
 	// the OS picker is the submit step: pick, then dispatch with the chosen action
-	const handleFilePickerSubmit = async () => {
+	const chooseFilesOrFolders = async () => {
+		if (picking) return;
 		setPicking(true);
 		try {
 			const selected = pickSource === 'folders'
@@ -189,7 +203,7 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 				queue: pickAction === PlayAction.QUEUE,
 				play_next: pickAction === PlayAction.PLAY_NEXT
 			});
-			closeModal();
+			setActiveModal(modal => modal === ActiveModal.FilePicker ? ActiveModal.None : modal);
 		} catch (error) {
 			notifications.show({
 				title: 'Could not play selection',
@@ -417,7 +431,20 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 		<ActionIcon size='lg' variant='default'><TbChevronDown size={20} /></ActionIcon> */}
 		<ActionIcon size='lg' variant='default' title={t('Remote access')} onClick={() => setActiveModal(ActiveModal.QrCode)}><TbWorld size={20} /></ActionIcon>
 		<ActionIcon size='lg' variant='default' title={t('Stream a URL')} onClick={() => setActiveModal(ActiveModal.StreamURL)}><TbLink size={20} /></ActionIcon>
-		<ActionIcon size='lg' variant='default' title={t('Play files or folders')} onClick={() => setActiveModal(ActiveModal.FilePicker)}><TbFileImport size={20} /></ActionIcon>
+		<ActionIcon
+			size='lg'
+			variant='default'
+			aria-label={t('Play files or folders')}
+			title={`${t('Play files or folders')}\n${t('Right-click to use the last settings')}`}
+			disabled={picking}
+			onClick={() => setActiveModal(ActiveModal.FilePicker)}
+			onContextMenu={event => {
+				event.preventDefault();
+				void chooseFilesOrFolders();
+			}}
+		>
+			<TbFileImport size={20} />
+		</ActionIcon>
 	</>;
 
 	return (
@@ -582,7 +609,7 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 					<Radio.Group
 						label={t('Source')}
 						value={pickSource}
-						onChange={value => setPickSource(value as typeof pickSource)}
+						onChange={value => setFilePickerSettings({ source: value as FilePickerSettings['source'], action: pickAction })}
 					>
 						<Group gap='md' mt='xs'>
 							<Radio value='files' label={t('Files')} />
@@ -592,7 +619,7 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 					<Radio.Group
 						label={t('Action')}
 						value={pickAction}
-						onChange={value => setPickAction(value as PlayAction)}
+						onChange={value => setFilePickerSettings({ source: pickSource, action: value as PlayAction })}
 					>
 						<Group gap='md' mt='xs'>
 							<Radio value={PlayAction.PLAY} label={t('Play now')} />
@@ -600,7 +627,7 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 							<Radio value={PlayAction.PLAY_NEXT} label={t('Play next')} />
 						</Group>
 					</Radio.Group>
-					<Button loading={picking} onClick={handleFilePickerSubmit}>
+					<Button loading={picking} onClick={chooseFilesOrFolders}>
 						{pickSource === 'folders' ? 'Choose Folders' : 'Choose Files'}
 					</Button>
 				</Stack>
@@ -785,6 +812,7 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 							<ActionIcon size='sm' variant='default'><TbVolume size={16} /></ActionIcon>
 							<Box style={{ flex: 1 }} ref={volumeWheelRef}>
 								<Slider
+									color='#F0655B'
 									min={0}
 									max={100}
 									value={pendingVolume ?? playerState?.volume ?? 0}

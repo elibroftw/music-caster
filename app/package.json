@@ -1,6 +1,6 @@
 {
   "name": "music-caster",
-  "version": "6.4.10",
+  "version": "6.4.11",
   "type": "module",
   "private": true,
   "dependencies": {

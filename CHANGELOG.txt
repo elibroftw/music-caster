@@ -1,5 +1,9 @@
 Music Caster Changelog
 
+6.4.11
+- [Feat] Use coral for the volume slider so it stands out from the blue playback progress bar.
+- [Feat] Remember the last source and playback action in Play Files or Folders. Right-click the button to open the chooser with those settings.
+
 6.4.10
 - [Fix] Address remaining dependency alerts by updating ZIP and Pillow and dropping RSA from the SQLite dependency graph.
 
