@@ -70,10 +70,12 @@ jobs:
         uses: actions/checkout@main
 
       - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
 
       - name: Rust cache
-        uses: swatinem/rust-cache@v2
+        uses: swatinem/rust-cache@master
         with:
           workspaces: './bootstrapper -> target'
 
@@ -203,12 +205,13 @@ jobs:
           node-version-file: app/.nvmrc
 
       - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: stable
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || matrix.platform == 'windows-latest' && 'aarch64-pc-windows-msvc,x86_64-pc-windows-msvc' || '' }}
 
       - name: Rust cache
-        uses: swatinem/rust-cache@v2
+        uses: swatinem/rust-cache@master
         with:
           workspaces: './app/src-tauri -> target'
           key: ${{ matrix.arch }}
@@ -244,7 +247,7 @@ jobs:
           path: dist
 
       - name: Build Tauri app
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@dev
         env:
           CI: true
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -320,10 +323,12 @@ jobs:
         uses: actions/checkout@main
 
       - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
 
       - name: Rust cache
-        uses: swatinem/rust-cache@v2
+        uses: swatinem/rust-cache@master
         with:
           workspaces: './app/src-tauri -> target'
           key: fedora-rpm
@@ -343,17 +348,17 @@ jobs:
           # fail here instead of as a confusing missing externalBin later
           test -x "dist/music-caster-daemon-${TARGET_TRIPLE}"
 
+      - name: Setup Node.js
+        uses: actions/setup-node@main
+        with:
+          node-version-file: app/.nvmrc
+
       - name: Install pnpm
         uses: pnpm/action-setup@master
         with:
           package_json_file: "app/package.json"
-
-      - name: Setup Node.js
-        uses: actions/setup-node@main
-        with:
-          cache: pnpm
-          cache-dependency-path: app/pnpm-lock.yaml
-          node-version-file: app/.nvmrc
+          cache: true
+          cache_dependency_path: app/pnpm-lock.yaml
 
       - name: Install frontend dependencies
         run: |
