@@ -31,12 +31,12 @@ tauri-plugin-deep-link = "2"
 tauri-plugin-log = "2"
 rust-i18n = "3.1.5"
 tauri-plugin-http = { version = "2", features = ["json"] }
-tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+tauri-plugin-sql = { version = "2.7.0", features = ["sqlite"] }
 log = "0.4.28"
 chrono = "0.4"
 base64 = "0.22.1"
 sysinfo = "0.37.2"
-sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "sqlite"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 dbus = "0.9"
@@ -50,11 +50,11 @@ tauri-plugin-global-shortcut = "2"
 
 [target.'cfg(windows)'.dependencies]
 # The update server advertises signed MSI files directly on Windows.
-tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"] }
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios", windows)))'.dependencies]
 # The updater's archive feature is also used for Unix updates.
-tauri-plugin-updater = "2"
+tauri-plugin-updater = "2.14.1"
 
 [features]
 # by default Tauri runs in production mode

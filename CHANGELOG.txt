@@ -1,5 +1,8 @@
 Music Caster Changelog
 
+6.4.10
+- [Fix] Address remaining dependency alerts by updating ZIP and Pillow and dropping RSA from the SQLite dependency graph.
+
 6.4.9
 - [Fix] Address dependency vulnerabilities in React Router, Rustls, the bootstrapper's cookie crate, ujson, and development tooling.
 - [Fix] Block ZIP extraction in the Windows updater. Automatic Windows updates use signed MSI installers.
