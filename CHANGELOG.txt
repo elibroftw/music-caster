@@ -1,5 +1,9 @@
 Music Caster Changelog
 
+6.4.9
+- [Fix] Address dependency vulnerabilities in React Router, Rustls, the bootstrapper's cookie crate, ujson, and development tooling.
+- [Fix] Block ZIP extraction in the Windows updater. Automatic Windows updates use signed MSI installers.
+
 6.4.8
 - [Feat] Click artist in playback to search Music Library
 

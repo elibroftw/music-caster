@@ -46,8 +46,15 @@ windows-sys = { version = "0.60.2", features = ["Win32_UI_Shell"] }
 
 [target."cfg(not(any(target_os = \"android\", target_os = \"ios\")))".dependencies]
 tauri-plugin-autostart = "2"
-tauri-plugin-updater = "2"
 tauri-plugin-global-shortcut = "2"
+
+[target.'cfg(windows)'.dependencies]
+# The update server advertises signed MSI files directly on Windows.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios", windows)))'.dependencies]
+# The updater's archive feature is also used for Unix updates.
+tauri-plugin-updater = "2"
 
 [features]
 # by default Tauri runs in production mode

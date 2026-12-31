@@ -1,0 +1,10 @@
+overrides:
+  "brace-expansion@1": ^1.1.21
+  "cross-spawn@7": ^7.1.1
+  "mocha>glob": ^15.0.14
+  "mocha>minimatch": ^11.0.8
+  "nanoid@3": ^3.3.18
+  "postcss-selector-parser@7": ^7.1.8
+  "shell-quote@1": ^1.11.0
+  "source-map-js@1": ^1.2.2
+  "ws@8": ^8.23.4
