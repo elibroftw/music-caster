@@ -17,6 +17,15 @@ fn capture_cannot_be_queued_or_restored_and_opt_out_sticks() {
   let (settings, library) = setup(dir.path());
   let config = Config::new(settings.api_key().into(), None, 2001);
   let mut player = Player::new(settings, config, library.clone());
+  for device in [None, Some("stale-receiver".to_owned())] {
+    let result = player.handle(Request::Play {
+      uris: vec!["system_audio".into()],
+      device,
+      queue: false,
+      play_next: false,
+    });
+    assert!(matches!(result, Err(e) if e.contains("selected Cast device")));
+  }
   assert!(
     player
       .handle(Request::Play {
@@ -111,6 +120,10 @@ async fn desktop_and_server_share_the_player_contract() {
   let state = || client.get(format!("{url}/state/")).send();
   let initial = state().await.unwrap().json::<PlayerStatus>().await.unwrap();
   assert_eq!(initial.status, PlaybackStatus::NotPlaying);
+  assert_eq!(
+    initial.output_device.as_deref(),
+    Some(crate::api::LOCAL_DEVICE_ID)
+  );
   assert_eq!(initial.volume, 0.0);
 
   for endpoint in ["timer/", "play/", "change-setting/"] {

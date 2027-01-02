@@ -117,7 +117,11 @@ impl Player {
       }
     }
     if snapshot.is_none() && !uris.is_empty() {
-      return self.add(uris, queue_only, flag("-n") || flag("--playnext"));
+      let target = args
+        .windows(2)
+        .find(|a| a[0] == "--device")
+        .map(|a| a[1].as_str());
+      return self.add(uris, queue_only, flag("-n") || flag("--playnext"), target);
     }
     let settings = self.settings.values();
     if snapshot.is_some() || settings["persistent_queue"] == true {
@@ -165,6 +169,13 @@ impl Player {
     let settings = self.settings.values();
     let mut state = PlayerStatus::new();
     state.status = self.output.status.clone();
+    state.output_device = Some(
+      self
+        .output
+        .device()
+        .unwrap_or(crate::api::LOCAL_DEVICE_ID)
+        .to_owned(),
+    );
     state.volume = self.settings.volume();
     state.lang = settings["lang"]
       .as_str()
@@ -245,17 +256,26 @@ impl Player {
     result
   }
 
-  fn add(&mut self, entries: Vec<String>, queue: bool, next: bool) -> Result<(), String> {
-    let settings = self.settings.values();
-    let uris = mc_sources::expand(&entries, &settings["playlists"]);
+  fn add(
+    &mut self,
+    entries: Vec<String>,
+    queue: bool,
+    next: bool,
+    device: Option<&str>,
+  ) -> Result<(), String> {
+    let uris = mc_sources::expand(&entries, &self.settings.values()["playlists"]);
     if uris.is_empty() {
       return Err("No playable files or URLs".into());
     }
-    // Capture is a live session, never a queue entry. A remote play, skip,
-    // restore or subsequent playlist cannot start recording system audio.
+    // A desktop capture request names the receiver the user saw. Ordinary
+    // file opens and deep links have no target. Never start sharing if the
+    // selected output changed before the command reached the player.
     if uris.iter().any(|uri| uri == mc_sources::SYSTEM_AUDIO) {
       if queue
         || next
+        || device.is_none()
+        || device != self.output.device()
+        || !self.settings.still_enabled()
         || entries.len() != 1
         || !entries[0]
           .replace([' ', '_'], "")
@@ -269,6 +289,10 @@ impl Player {
         .output
         .load(&uri, tags, 0.0, false, self.settings.output_volume());
     }
+    if let Some(id) = device {
+      self.switch(id)?;
+    }
+    let settings = self.settings.values();
     self.library.index(
       uris
         .iter()
@@ -448,10 +472,7 @@ impl Player {
         play_next,
         device,
       } => {
-        if let Some(id) = device {
-          self.switch(&id)?;
-        }
-        self.add(uris, queue, play_next)?;
+        self.add(uris, queue, play_next, device.as_deref())?;
         Ok(Reply::Json(json!(self.status())))
       }
       Request::ChangeSetting { name, value } => {

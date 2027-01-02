@@ -108,6 +108,7 @@ impl PlayerStatus {
       queue: Vec::new(),
       queue_position: 0,
       file_name: String::from(""),
+      output_device: None,
       shuffle: false,
       repeat: RepeatMode::Off,
     }
@@ -128,6 +129,9 @@ pub struct PlayerStatus {
   pub queue: Vec<QueueTrack>,
   pub queue_position: i32,
   pub file_name: String,
+  // Only the embedded player publishes a selected receiver with each poll.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub output_device: Option<String>,
   // older daemons do not report these, so fall back to the defaults instead of failing the parse
   #[serde(default)]
   pub shuffle: bool,

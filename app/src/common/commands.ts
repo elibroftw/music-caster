@@ -17,6 +17,8 @@ export interface PlayerState {
 	queue: [string, string, number | null, string | null, string | null][];
 	queue_position: number;
 	file_name: string;
+	/** Selected output ID, supplied by the in-process backend only. */
+	output_device?: string;
 	shuffle: boolean;
 	repeat: RepeatMode;
 }

@@ -56,7 +56,8 @@ export default function () {
 	// e.g. the queue is usually the same, therefore, we need a way to "diff" states.
 	const [playerState, setPlayerState] = useState<PlayerState | null>(null);
 	const [update, setUpdate] = useState<tauriUpdater.Update | null>(null);
-	const api = new MusicCasterAPI();
+	// Keep device discovery callbacks stable across playback position updates.
+	const [api] = useState(() => new MusicCasterAPI());
 
 	// shortcuts act on the state the UI is already showing, so no extra polling is needed
 	const [preMuteVolume, setPreMuteVolume] = useLocalForage('preMuteVolume', 20);
@@ -251,7 +252,7 @@ export default function () {
 						api.invokePlayUris({
 							uris,
 							queue: queue === 'true',
-							playNext: playnext === 'true'
+							play_next: playnext === 'true'
 						});
 					}
 				} catch (error) {

@@ -98,6 +98,47 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 	const savedAction = filePickerSettings?.action;
 	const pickAction = savedAction === PlayAction.QUEUE || savedAction === PlayAction.PLAY_NEXT ? savedAction : PlayAction.PLAY;
 	const [picking, setPicking] = useState(false);
+	const outputDevice = playerState?.output_device;
+	const [devices, setDevices] = useState<Record<string, string>>({});
+	const [changingOutput, setChangingOutput] = useState(false);
+	const receiver = outputDevice && outputDevice !== '0' ? devices[outputDevice] : undefined;
+	const loadDevices = useCallback(async () => {
+		if (!outputDevice) return;
+		try {
+			const found = await api.getDevices();
+			if (!Array.isArray(found)) setDevices(found);
+		} catch {
+			// Discovery may be starting. Retry when the user opens the picker.
+			setDevices({});
+		}
+	}, [api, outputDevice]);
+	useEffect(() => { void loadDevices(); }, [loadDevices]);
+
+	const chooseDevice = async (id: string | null) => {
+		if (!id || !outputDevice || outputDevice === id) return;
+		setChangingOutput(true);
+		try {
+			const result = await api.changeDevice(id);
+			if (result !== 'True') throw new Error('Check that the speaker is available.');
+		} catch (error) {
+			notifications.show({ title: 'Could not switch playback device', message: fmtError(error), color: 'red' });
+		} finally {
+			setChangingOutput(false);
+		}
+	};
+
+	const castSystemAudio = async () => {
+		if (!receiver || !outputDevice) return;
+		setChangingOutput(true);
+		try {
+			await api.invokePlayUris({ uri: 'System Audio', device: outputDevice });
+			closeModal();
+		} catch (error) {
+			notifications.show({ title: 'Could not cast system audio', message: fmtError(error), color: 'red' });
+		} finally {
+			setChangingOutput(false);
+		}
+	};
 	const [timerAction, setTimerAction] = useState('stop');
 	const [timerInput, setTimerInput] = useState('');
 	const [timerStatus, setTimerStatus] = useState<string | null>(null);
@@ -601,6 +642,14 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 						<Button type='submit'>Submit</Button>
 					</Stack>
 				</form>
+				{receiver && (
+					<Stack mt='lg' gap='xs'>
+						<Text size='sm'>Share all sounds from this computer with {receiver}. Pause playback to stop sharing.</Text>
+						<Button variant='light' loading={changingOutput} onClick={castSystemAudio}>
+							Cast system audio
+						</Button>
+					</Stack>
+				)}
 			</Modal>
 
 			<Modal
@@ -865,6 +914,17 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 							{
 								daemonLoading ?
 									<Skeleton style={{ flex: 1 }} height={36} /> :
+									outputDevice ?
+									<Select
+										aria-label='Playback device'
+										style={{ flex: 1 }}
+										value={outputDevice}
+										data={Object.entries({ '0': 'Local device', ...devices }).map(([value, label]) => ({ value, label }))}
+										onDropdownOpen={loadDevices}
+										onChange={chooseDevice}
+										allowDeselect={false}
+										disabled={changingOutput}
+									/> :
 									<Select value='LOCAL DEVICE' style={{ flex: 1 }} data={['LOCAL DEVICE']}></Select>
 							}
 

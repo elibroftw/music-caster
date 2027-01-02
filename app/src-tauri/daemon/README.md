@@ -70,9 +70,11 @@ and the [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive/API).
 ### Remaining parity checks
 
 - Try a phone, Cast device and speaker group on the same LAN. Check
-  pause, seek, track completion, disconnect and device handoff. Select a
-  receiver and explicitly play `System Audio` to test loopback. Capturing
-  system audio is currently limited to Windows and Linux.
+  pause, seek, track completion, disconnect and device handoff. For
+  loopback on Windows or Linux, select a receiver in **Device**, open
+  **Stream a URL**, check the receiver name, then choose **Cast system
+  audio**. This shares all computer sounds. Pause to stop. A queued
+  entry, a deep link or a stale receiver selection cannot initiate capture.
 - The remote provides basic playback controls. It does not expose the
   legacy web library, uploads, debug routes or arbitrary file requests.
   Test group discovery, external provider pages and the optional Discord
