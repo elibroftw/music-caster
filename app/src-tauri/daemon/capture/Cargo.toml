@@ -1,0 +1,16 @@
+[package]
+name = "mc-capture"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+tokio = { version = "1", features = ["time", "sync"] }
+tokio-util = "0.7"
+
+[target.'cfg(windows)'.dependencies]
+cpal = "0.18"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
