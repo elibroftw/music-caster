@@ -1,0 +1,11 @@
+[package]
+name = "mc-platform"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+chrono = "0.4"
+keepawake = "0.6"
+serde_json = "1"
+system_shutdown = "4.1"
