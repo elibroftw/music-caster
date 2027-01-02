@@ -115,6 +115,13 @@ impl ExperimentalSettings {
     self.latest().is_ok()
   }
 
+  /// Pick up edits made while the player is running. A changed credential
+  /// or an opt-out invalidates the current backend instead of being applied.
+  pub fn reload(&mut self) -> io::Result<()> {
+    self.values = self.latest()?;
+    Ok(())
+  }
+
   fn update(&mut self, edit: impl FnOnce(&mut Value)) -> io::Result<()> {
     let mut values = self.latest()?;
     edit(&mut values);

@@ -25,8 +25,7 @@ const PRIVATE_SETTING_KEYS: [&str; 5] = ["api_key", "upload_pw", "queues", "play
 #[tauri::command]
 pub fn api_get_settings(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
   let path = Settings::path(&app);
-  let file =
-    std::fs::File::open(&path).map_err(|e| format!("Failed to open {}: {}", path, e))?;
+  let file = std::fs::File::open(&path).map_err(|e| format!("Failed to open {}: {}", path, e))?;
   let mut value: serde_json::Value = serde_json::from_reader(std::io::BufReader::new(file))
     .map_err(|e| format!("Failed to parse {}: {}", path, e))?;
 

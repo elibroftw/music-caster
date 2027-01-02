@@ -27,6 +27,8 @@ use tower_http::services::ServeFile;
 
 #[derive(Debug, PartialEq)]
 pub enum Request {
+  /// Only a valid media grant can issue this command.
+  Capture,
   State,
   UpdatePlayback,
   Exit,

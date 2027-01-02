@@ -7,10 +7,25 @@ license = ""
 repository = ""
 edition = "2024"
 
+[workspace]
+members = ["daemon/*"]
+resolver = "3"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+mc-settings = { path = "daemon/settings" }
+mc-audio = { path = "daemon/audio" }
+mc-server = { path = "daemon/server" }
+mc-cast = { path = "daemon/cast" }
+mc-queue = { path = "daemon/queue" }
+mc-sources = { path = "daemon/sources" }
+mc-library = { path = "daemon/library" }
+mc-platform = { path = "daemon/platform" }
+mc-presence = { path = "daemon/presence" }
+mc-capture = { path = "daemon/capture" }
+mime_guess = "2"
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 tauri = { version = "2", features = ["tray-icon", "image-ico"] }
@@ -19,7 +34,7 @@ tauri-plugin-store = "2"
 open = "5.3.5"
 [target."cfg(any(target_os = \"macos\", windows, target_os = \"linux\"))".dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
-tokio = { version = "1.45.0", features = ["time", "fs"] }
+tokio = { version = "1.45.0", features = ["time", "fs", "sync", "rt", "net"] }
 tauri-plugin-fs = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-notification = "2"
@@ -55,6 +70,9 @@ tauri-plugin-updater = { version = "2.14.1", default-features = false, features 
 [target.'cfg(not(any(target_os = "android", target_os = "ios", windows)))'.dependencies]
 # The updater's archive feature is also used for Unix updates.
 tauri-plugin-updater = "2.14.1"
+
+[dev-dependencies]
+tempfile = "3"
 
 [features]
 # by default Tauri runs in production mode

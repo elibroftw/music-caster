@@ -85,6 +85,14 @@ Here are Music Caster specific keyboard shortcuts aside from the global media ho
 - Music Caster will detect changes within 10 seconds of editing `settings.json`
 - Some settings values are hidden from the GUI for good reason
 
+### Experimental Tauri player
+
+The desktop app starts the Python daemon by default. To try the in-process Rust
+player, set `"experimental_features": true` in the app's existing `settings.json`
+and restart Music Caster. Set it to `false` to return to Python. See the
+[migration notes](app/src-tauri/daemon/README.md) for optional codecs, source
+support, Cast limitations and verification steps.
+
 ## Data Collection / Privacy Policy
 
 Below is the reasonable data that is collected when errors are encountered. I'm sure other programs collect

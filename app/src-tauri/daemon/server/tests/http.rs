@@ -111,6 +111,7 @@ async fn tauri_requests_and_shutdown() {
   );
   server
     .post("/play/")
+    .header("x-api-key", "local-key")
     .json(&json!({"uri":"song.mp3","play_next":true}))
     .send()
     .await
@@ -176,6 +177,7 @@ async fn metadata_round_trips_null_bpm_and_timer_uses_plain_text() {
   );
   server
     .post("/timer/")
+    .header("x-api-key", "local-key")
     .body("1:30 PM")
     .send()
     .await
@@ -349,6 +351,35 @@ async fn cast_grants_are_scoped_revocable_and_support_seeking() {
       thumbnail: false
     }
   );
+  server.config.revoke_media();
+  assert_eq!(
+    request(&server).send().await.unwrap().status(),
+    StatusCode::FORBIDDEN
+  );
+  server.finish().await;
+}
+
+#[tokio::test]
+async fn system_audio_requires_an_active_media_grant() {
+  let mut server = Server::start();
+  let grant = Url::parse(&server.config.cast_url("System Audio", false).unwrap()).unwrap();
+  server
+    .get("/file/?path=System%20Audio")
+    .send()
+    .await
+    .unwrap();
+  assert!(matches!(
+    server.commands.try_recv(),
+    Ok(Request::File { .. })
+  ));
+  let request = |server: &Server| server.get(grant.path()).header("host", &server.lan);
+  request(&server)
+    .send()
+    .await
+    .unwrap()
+    .error_for_status()
+    .unwrap();
+  assert_eq!(server.commands.try_recv().unwrap(), Request::Capture);
   server.config.revoke_media();
   assert_eq!(
     request(&server).send().await.unwrap().status(),

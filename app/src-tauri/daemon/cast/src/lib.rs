@@ -29,6 +29,7 @@ pub struct Status {
 
 #[derive(Debug, Default)]
 pub struct Metadata {
+  pub live: bool,
   pub title: String,
   pub artist: String,
   pub album: String,

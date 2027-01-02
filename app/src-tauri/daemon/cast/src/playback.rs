@@ -104,23 +104,31 @@ impl Session {
     {
       return Err("Cast media requires an HTTP(S) URL".into());
     }
-    let media = MediaInfo::new(url, mime).metadata(MediaMetadata::MusicTrack {
-      title: Some(metadata.title),
-      artist: Some(metadata.artist),
-      album_name: Some(metadata.album),
-      composer: None,
-      track_number: None,
-      disc_number: None,
-      images: metadata
-        .artwork_url
-        .into_iter()
-        .map(|url| Image {
-          url,
-          width: None,
-          height: None,
-        })
-        .collect(),
-    });
+    let stream_type = if metadata.live {
+      oxicast::StreamType::Live
+    } else {
+      oxicast::StreamType::Buffered
+    };
+    let media =
+      MediaInfo::new(url, mime)
+        .stream_type(stream_type)
+        .metadata(MediaMetadata::MusicTrack {
+          title: Some(metadata.title),
+          artist: Some(metadata.artist),
+          album_name: Some(metadata.album),
+          composer: None,
+          track_number: None,
+          disc_number: None,
+          images: metadata
+            .artwork_url
+            .into_iter()
+            .map(|url| Image {
+              url,
+              width: None,
+              height: None,
+            })
+            .collect(),
+        });
     let (tx, commands) = mpsc::channel(32);
     let (snapshot, rx) = watch::channel(Snapshot {
       status: Status {

@@ -13,6 +13,7 @@ use tauri_plugin_store;
 use tauri_plugin_window_state;
 
 mod api;
+mod daemon;
 mod db;
 mod settings;
 mod sidecar_utils;
@@ -57,7 +58,11 @@ fn file_args(args: &[String], cwd: &str) -> Vec<String> {
     .filter(|arg| !arg.starts_with('-') && !arg.starts_with("music-caster:"))
     .map(|arg| {
       let path = PathBuf::from(arg);
-      if path.is_absolute() { path } else { PathBuf::from(cwd).join(path) }
+      if path.is_absolute() {
+        path
+      } else {
+        PathBuf::from(cwd).join(path)
+      }
     })
     .filter(|path| path.exists())
     .map(|path| path.to_string_lossy().into_owned())
@@ -289,6 +294,7 @@ pub fn run() {
         port: 2001,
         is_running: false,
         api_key: None,
+        embedded: false,
       }));
       app.manage(DevicesState::new(Vec::new()));
       app.manage(Mutex::new(TrayState::NotPlaying));
@@ -316,11 +322,6 @@ pub fn run() {
       let app_handle = app.handle().clone();
       tauri::async_runtime::spawn(async move { long_running_thread(&app_handle).await });
 
-      let app_handle_poll = app.handle().clone();
-      tauri::async_runtime::spawn(async move {
-        api::poll_player_state(app_handle_poll).await;
-      });
-
       #[cfg(target_os = "linux")]
       app.manage(DbusState(Mutex::new(
         dbus::blocking::SyncConnection::new_session().ok(),
@@ -329,16 +330,28 @@ pub fn run() {
       // Start music caster daemon automatically after database is initialized
       let app_handle: tauri::AppHandle = app.handle().clone();
       let resume_after_update = sidecar_utils::update_resume_pending(&app_handle);
-      if let Err(e) = start_music_caster_daemon(&app_handle) {
-        log::error!("Failed to start Music Caster daemon: {}", e);
+      let embedded = match daemon::start(&app_handle, resume_after_update) {
+        Ok(started) => started,
+        Err(error) => {
+          log::error!("Embedded daemon unavailable, starting sidecar: {error}");
+          false
+        }
+      };
+      if !embedded {
+        if let Err(e) = start_music_caster_daemon(&app_handle) {
+          log::error!("Failed to start Music Caster daemon: {}", e);
+        }
       }
+      // An embedded server may have bound a different port. Never poll the
+      // default port before backend selection has finished.
+      tauri::async_runtime::spawn(api::poll_player_state(app_handle.clone()));
 
       // play any files Music Caster was opened with (e.g. double-clicked in the file explorer)
       let args: Vec<String> = std::env::args().collect();
       let cwd = std::env::current_dir()
         .map(|dir| dir.to_string_lossy().into_owned())
         .unwrap_or_default();
-      if !resume_after_update {
+      if !resume_after_update && !embedded {
         play_uris_when_ready(app.handle().clone(), file_args(&args, &cwd));
       }
 
@@ -456,15 +469,16 @@ pub fn run() {
         if let Some(main_window) = app_handle.get_webview_window("main") {
           let _ = main_window.hide();
         }
-        let app_clone: tauri::AppHandle = app_handle.clone();
-        tauri::async_runtime::spawn(async move {
-          let state = app_clone.state::<DaemonState>();
-          // soft kill daemon
-          let _ = crate::api::api_exit(state).await;
-        });
-        // hard kill daemon
-        let mc_child_state = app_handle.state::<Mutex<SidecarProcess<MusicCasterDaemon>>>();
-        let _ = mc_child_state.inner().lock().unwrap().kill();
+        if let Some(daemon) = app_handle.try_state::<daemon::Embedded>() {
+          daemon.shutdown();
+        }
+        if let Some(child) = app_handle.try_state::<Mutex<SidecarProcess<MusicCasterDaemon>>>() {
+          let app_clone = app_handle.clone();
+          tauri::async_runtime::spawn(async move {
+            let _ = crate::api::api_exit(app_clone.state::<DaemonState>()).await;
+          });
+          let _ = child.inner().lock().unwrap().kill();
+        }
       }
       tauri::RunEvent::WindowEvent {
         label,

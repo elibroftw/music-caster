@@ -156,7 +156,10 @@ pub(super) async fn authorize(
       return reject();
     }
     if request.method() == Method::POST
-      && matches!(path, "/modify-queue/" | "/metadata/")
+      && matches!(
+        path,
+        "/modify-queue/" | "/metadata/" | "/play/" | "/timer/" | "/change-setting/"
+      )
       && (access.api_key.is_empty() || !key.is_some_and(|k| k == access.api_key.as_str()))
     {
       return error(StatusCode::UNAUTHORIZED, "API key required");
@@ -243,9 +246,15 @@ pub(super) async fn cast(
     .iter()
     .flatten()
     .find(|g| g.token == token)
-    .map(|g| Request::File {
-      path: g.path.clone(),
-      thumbnail: g.thumbnail,
+    .map(|g| {
+      if g.path == "System Audio" && !g.thumbnail {
+        Request::Capture
+      } else {
+        Request::File {
+          path: g.path.clone(),
+          thumbnail: g.thumbnail,
+        }
+      }
     });
   let Some(command) = grant else {
     return reject();

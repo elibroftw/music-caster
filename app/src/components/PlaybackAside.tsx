@@ -220,13 +220,17 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 		try {
 			const timerSettings = ['timer_shut_down', 'timer_sleep', 'timer_hibernate', 'timer_stop'];
 			for (const setting of timerSettings) {
-				await api.changeSetting(setting, setting === `timer_${timerAction}`);
+				const saved = await api.changeSetting(setting, setting === `timer_${timerAction}`);
+				// Older Python daemons represent stop by clearing all three power flags.
+				if (saved !== 'true' && setting !== 'timer_stop') {
+					throw new Error('Could not save the timer action');
+				}
 			}
 			const result = await api.setTimer(timerInput.trim());
 			setTimerStatus(result);
 			setTimerInput('');
 		} catch (error) {
-			console.error('Failed to set timer:', error);
+			notifications.show({ title: 'Could not set timer', message: fmtError(error), color: 'red' });
 		}
 	};
 
@@ -547,7 +551,7 @@ export default function PlaybackAside({ uiAction, onUiActionConsumed, onInstallU
 				<Stack gap='md'>
 					<Radio.Group value={timerAction} onChange={setTimerAction}>
 						<Stack gap='xs'>
-							<Radio value='shutdown' label={t('Shut down when timer runs out')} />
+							<Radio value='shut_down' label={t('Shut down when timer runs out')} />
 							<Radio value='sleep' label={t('Sleep when timer runs out')} />
 							<Radio value='hibernate' label={t('Hibernate when timer runs out')} />
 							<Radio value='stop' label={t('Only stop playback')} />
