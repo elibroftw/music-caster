@@ -41,11 +41,63 @@ fn missing_and_invalid_files_leave_player_idle() {
 }
 
 #[test]
+fn fallback_is_limited_to_unsupported_local_containers() {
+  assert_eq!(fallback::demuxer("file.WMA"), Some("asf"));
+  assert_eq!(fallback::demuxer("clip.opus"), Some("ogg"));
+  assert_eq!(fallback::demuxer("recording.OGG"), Some("ogg"));
+  for name in ["playlist.m3u", "file.mp3", "opus", "a.wma.bak"] {
+    assert_eq!(fallback::demuxer(name), None);
+  }
+  // File extensions do not override a working native decoder.
+  let mut wav = tempfile::Builder::new().suffix(".opus").tempfile().unwrap();
+  wav.write_all(&silence(1)).unwrap();
+  let media = Audio::new().open(wav.path().to_str().unwrap(), 0.).unwrap();
+  assert!(media.decoder.is_none());
+}
+
+#[test]
+#[ignore = "requires ffmpeg and ffprobe on PATH"]
+fn decode_silent_wma_and_opus_from_offset() {
+  let temp = tempfile::tempdir().unwrap();
+  let input = temp.path().join("input.wav");
+  std::fs::write(&input, silence(3)).unwrap();
+  for (ext, codec) in [("wma", "wmav2"), ("opus", "libopus"), ("ogg", "libopus")] {
+    let path = temp.path().join(format!("-silent track & test.{ext}"));
+    let status = std::process::Command::new("ffmpeg")
+      .args(["-v", "error", "-i"])
+      .arg(&input)
+      .args(["-ar", "48000", "-c:a", codec])
+      .arg(&path)
+      .status()
+      .unwrap();
+    assert!(status.success());
+    let mut audio = Audio::new();
+    let uri = path.to_str().unwrap();
+    let mut media = audio.open(uri, 1.).unwrap();
+    assert!(media.decoder.is_some());
+    let duration = media.source.total_duration().unwrap().as_secs_f64();
+    assert!((duration - 3.).abs() < 0.1);
+    let frames = media.source.by_ref().count() / 2;
+    assert!(frames.abs_diff(96_000) < 4800, "{ext}: {frames} frames");
+    drop(media);
+    let media = audio.open(uri, 0.5).unwrap();
+    let (player, _output) = Player::new();
+    audio
+      .start(player, media, Duration::from_millis(500), true, 0.)
+      .unwrap();
+    assert_eq!(audio.position(), 0.5);
+    // Reap the decoder even when no one is draining stdout.
+    audio.stop();
+    std::fs::remove_file(&path).unwrap();
+  }
+}
+
+#[test]
 fn local_file_plays_pauses_and_reaches_eof() {
   let mut audio = Audio::new();
   let mut file = NamedTempFile::new().unwrap();
   file.write_all(&silence(1)).unwrap();
-  let media = audio.open(file.path().to_str().unwrap()).unwrap();
+  let media = audio.open(file.path().to_str().unwrap(), 0.).unwrap();
   let (player, mut output) = Player::new();
   audio
     .start(player, media, Duration::ZERO, true, 120.)
@@ -78,7 +130,7 @@ fn restore_and_seek_while_paused() {
   let mut audio = Audio::new();
   let mut file = NamedTempFile::new().unwrap();
   file.write_all(&silence(2)).unwrap();
-  let media = audio.open(file.path().to_str().unwrap()).unwrap();
+  let media = audio.open(file.path().to_str().unwrap(), 0.).unwrap();
   let (player, output) = Player::new();
   // Rodio processes seeks on the thread draining the player.
   let worker = thread::spawn(move || output.for_each(drop));
@@ -125,7 +177,7 @@ fn http_starts_decoding_before_the_body_finishes() {
   });
 
   let mut audio = Audio::new();
-  let mut media = audio.open(&uri).unwrap();
+  let mut media = audio.open(&uri, 0.).unwrap();
   assert_eq!(media.source.next(), Some(0.));
   assert_eq!(media.source.total_duration(), Some(Duration::from_secs(10)));
   drop(media);

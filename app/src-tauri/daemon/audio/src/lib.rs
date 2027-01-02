@@ -1,6 +1,8 @@
 //! Single-track playback for the experimental daemon. Own this on the daemon's
 //! blocking worker thread. The device and HTTP runtime are opened lazily.
 
+mod fallback;
+
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 use std::{fs::File, num::NonZeroUsize, time::Duration};
 use stream_download::{
@@ -24,11 +26,13 @@ struct Track {
   // Stop a network read before dropping the audio device, whose callback
   // could be waiting for more data.
   _cancel: Option<DropGuard>,
+  decoder: Option<fallback::Session>,
 }
 
 struct Media {
   source: Box<dyn Source + Send>,
   cancel: Option<DropGuard>,
+  decoder: Option<fallback::Session>,
 }
 
 impl Audio {
@@ -46,7 +50,7 @@ impl Audio {
     volume: f64,
   ) -> Result<(), String> {
     self.track = None;
-    let media = self.open(uri)?;
+    let media = self.open(uri, position)?;
     let position = seek_position(position, media.source.total_duration())?;
     if self.output.is_none() {
       let mut output = DeviceSinkBuilder::open_default_sink()
@@ -64,7 +68,7 @@ impl Audio {
     )
   }
 
-  fn open(&mut self, uri: &str) -> Result<Media, String> {
+  fn open(&mut self, uri: &str, position: f64) -> Result<Media, String> {
     if uri.starts_with("http://") || uri.starts_with("https://") {
       if self.runtime.is_none() {
         self.runtime = Some(
@@ -89,17 +93,24 @@ impl Audio {
       Ok(Media {
         source: Box::new(source),
         cancel: Some(cancel),
+        decoder: None,
       })
     } else {
       let file = File::open(uri).map_err(|e| format!("Cannot open audio file: {e}"))?;
       if !file.metadata().is_ok_and(|m| m.is_file()) {
         return Err("Expected a regular audio file".into());
       }
-      let source = Decoder::try_from(file).map_err(|e| format!("Cannot decode audio file: {e}"))?;
-      Ok(Media {
-        source: Box::new(source),
-        cancel: None,
-      })
+      match Decoder::try_from(file) {
+        Ok(source) => Ok(Media {
+          source: Box::new(source),
+          cancel: None,
+          decoder: None,
+        }),
+        Err(error) => match fallback::demuxer(uri) {
+          Some(format) => fallback::open(uri, format, position),
+          None => Err(format!("Cannot decode audio file: {error}")),
+        },
+      }
     }
   }
 
@@ -117,7 +128,7 @@ impl Audio {
     player.pause();
     player.set_volume(gain(volume));
     player.append(media.source);
-    if !position.is_zero() {
+    if media.decoder.is_none() && !position.is_zero() {
       player.try_seek(position).map_err(|e| e.to_string())?;
     }
     if !paused {
@@ -127,6 +138,7 @@ impl Audio {
       player,
       duration,
       _cancel: media.cancel,
+      decoder: media.decoder,
     });
     Ok(())
   }
@@ -146,6 +158,13 @@ impl Audio {
   pub fn seek(&mut self, seconds: f64) -> Result<(), String> {
     let track = self.track.as_ref().ok_or("No track loaded")?;
     let position = seek_position(seconds, track.duration)?;
+    // Seek the subprocess on the player worker, never in an audio callback.
+    if let Some(decoder) = &track.decoder {
+      let uri = decoder.uri.clone();
+      let paused = track.player.is_paused();
+      let volume = f64::from(track.player.volume()) * 100.;
+      return self.load(&uri, position.as_secs_f64(), paused, volume);
+    }
     track.player.try_seek(position).map_err(|e| e.to_string())
   }
 
@@ -161,10 +180,12 @@ impl Audio {
   }
 
   pub fn position(&self) -> f64 {
-    self
-      .track
-      .as_ref()
-      .map_or(0.0, |track| track.player.get_pos().as_secs_f64())
+    self.track.as_ref().map_or(0.0, |track| {
+      let offset = track.decoder.as_ref().map_or(Duration::ZERO, |d| d.offset);
+      (offset + track.player.get_pos())
+        .min(track.duration.unwrap_or(Duration::MAX))
+        .as_secs_f64()
+    })
   }
 
   /// Seconds, or zero when the source has no known duration.
