@@ -1,0 +1,16 @@
+[package]
+name = "mc-audio"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rodio = { version = "0.23", default-features = false, features = ["playback", "symphonia-all"] }
+stream-download = { version = "0.25", default-features = false, features = ["reqwest"] }
+reqwest = { version = "0.13.4", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+tempfile = "3"
