@@ -62,11 +62,32 @@ pub struct DaemonStatus {
   pub port: u16,
   pub is_running: bool,
   pub api_key: Option<String>,
+  pub embedded: bool,
 }
 
 impl DaemonStatus {
   pub fn get_base_url(&self) -> String {
-    format!("http://localhost:{}", self.port)
+    let host = if self.embedded {
+      "127.0.0.1"
+    } else {
+      "localhost"
+    };
+    format!("http://{host}:{}", self.port)
+  }
+
+  fn desktop_post(&self, url: &str) -> Result<reqwest::RequestBuilder, String> {
+    if !self.embedded {
+      return Ok(reqwest::Client::new().post(url));
+    }
+    let client = reqwest::Client::builder()
+      .no_proxy()
+      .redirect(reqwest::redirect::Policy::none())
+      .build()
+      .map_err(|e| e.to_string())?;
+    Ok(client.post(url).header(
+      "x-api-key",
+      self.api_key.as_deref().ok_or("API key unavailable")?,
+    ))
   }
 }
 
@@ -87,6 +108,7 @@ impl PlayerStatus {
       queue: Vec::new(),
       queue_position: 0,
       file_name: String::from(""),
+      output_device: None,
       shuffle: false,
       repeat: RepeatMode::Off,
     }
@@ -107,6 +129,9 @@ pub struct PlayerStatus {
   pub queue: Vec<QueueTrack>,
   pub queue_position: i32,
   pub file_name: String,
+  // Only the embedded player publishes a selected receiver with each poll.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub output_device: Option<String>,
   // older daemons do not report these, so fall back to the defaults instead of failing the parse
   #[serde(default)]
   pub shuffle: bool,
@@ -209,13 +234,13 @@ pub async fn fetch_devices(base_url: &str) -> Result<Vec<Device>, String> {
     .into_iter()
     .map(|(id, name)| Device { id, name })
     .collect();
-  devices.sort_by(|a, b| {
-    match (a.id == LOCAL_DEVICE_ID, b.id == LOCAL_DEVICE_ID) {
+  devices.sort_by(
+    |a, b| match (a.id == LOCAL_DEVICE_ID, b.id == LOCAL_DEVICE_ID) {
       (true, false) => std::cmp::Ordering::Less,
       (false, true) => std::cmp::Ordering::Greater,
       _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-    }
-  });
+    },
+  );
   Ok(devices)
 }
 
@@ -460,16 +485,18 @@ pub async fn api_play_uris(
   options: PlayUrisOptions,
 ) -> Result<PlayerStatus, String> {
   let state = state.read().await;
-  let client = reqwest::Client::new();
   let url = format!("{}/play/", state.get_base_url());
 
-  let response = client
-    .post(&url)
+  let response = state
+    .desktop_post(&url)?
     .json(&options)
     .send()
     .await
     .map_err(|e| e.to_string())?;
 
+  if !response.status().is_success() {
+    return Err(daemon_error(response).await);
+  }
   response
     .json::<PlayerStatus>()
     .await
@@ -504,15 +531,14 @@ pub async fn api_change_setting(
   value: serde_json::Value,
 ) -> Result<String, String> {
   let state = state.read().await;
-  let client = reqwest::Client::new();
   let url = format!("{}/change-setting/", state.get_base_url());
 
   let mut payload = HashMap::new();
   payload.insert("setting_name", serde_json::Value::String(setting_name));
   payload.insert("value", value);
 
-  let response = client
-    .post(&url)
+  let response = state
+    .desktop_post(&url)?
     .json(&payload)
     .send()
     .await
@@ -551,17 +577,19 @@ pub async fn api_rescan_library(state: State<'_, DaemonState>) -> Result<String,
 #[tauri::command]
 pub async fn api_set_timer(state: State<'_, DaemonState>, value: String) -> Result<String, String> {
   let state = state.read().await;
-  let client = reqwest::Client::new();
   let url = format!("{}/timer/", state.get_base_url());
 
-  let response = client
-    .post(&url)
+  let response = state
+    .desktop_post(&url)?
     .header("Content-Type", "text/plain")
     .body(value)
     .send()
     .await
     .map_err(|e| e.to_string())?;
 
+  if !response.status().is_success() {
+    return Err(daemon_error(response).await);
+  }
   response.text().await.map_err(|e| e.to_string())
 }
 
@@ -695,13 +723,16 @@ pub async fn api_modify_queue(
   let url = format!("{}/modify-queue/", base_url);
   let payload = ModifyQueue { action, indices };
 
-  let _ = client
+  let response = client
     .post(&url)
     .header("x-api-key", api_key)
     .json(&payload)
     .send()
     .await
     .map_err(|e| e.to_string())?;
+  if !response.status().is_success() {
+    return Err(daemon_error(response).await);
+  }
   // the daemon applies the change before responding, so the state is ready to read
   refresh_player_state(&app).await;
   Ok(())

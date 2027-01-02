@@ -426,11 +426,7 @@ pub fn create_tray_icon(app: &tauri::AppHandle) -> Result<TrayIcon, tauri::Error
           show_window_and_emit(app, "playlists-tab");
         }
         "locate-track" => {
-          let player_state_guard = app
-            .state::<Mutex<crate::api::PlayerState>>()
-            .inner()
-            .lock()
-            .unwrap();
+          let player_state_guard = app.state::<PlayerState>();
           if let Ok(player_state) = player_state_guard.try_read() {
             let file_name = player_state.file_name.clone();
             if !file_name.is_empty() {

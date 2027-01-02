@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music Caster</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #121622; color: #fafafa; accent-color: #87e4da }
+  body { max-width: 28rem; margin: 8vh auto; padding: 1.25rem }
+  header { font-weight: 600; color: #87e4da; letter-spacing: .05em }
+  h1 { margin: 2rem 0 0; overflow-wrap: anywhere }
+  p { color: #b9c5d6; margin-top: .45rem; overflow-wrap: anywhere }
+  nav, label { display: flex; align-items: center; gap: .55rem; margin: 1.1rem 0 }
+  button { flex: 1; font: inherit; border: 0; border-radius: 1.5rem; background: #30394c; color: inherit; height: 3rem; cursor: pointer }
+  button:active { background: #4c5b78 }
+  #play { background: #87e4da; color: #121622; font-weight: 600 }
+  input { flex: 1; min-width: 0 }
+  #error { color: #ffb9ae }
+</style>
+<header>Music Caster</header>
+<h1 id="title">Connecting…</h1>
+<p id="artist"></p>
+<label>Position <input type="range" id="seek" value="0" disabled></label>
+<nav aria-label="Playback">
+  <button data-action="prev">Previous</button>
+  <button id="play" data-action="play">Play</button>
+  <button data-action="next">Next</button>
+</nav>
+<nav aria-label="Playback options">
+  <button data-action="shuffle" id="shuffle">Shuffle</button>
+  <button data-action="repeat" id="repeat">Repeat</button>
+  <button data-action="stop">Stop</button>
+</nav>
+<label>Volume <input type="range" id="volume" value="0" max="100"></label>
+<p id="error" role="status"></p>
+<script>
+  const byId = id => document.getElementById(id);
+  const key = new URLSearchParams(location.search).get('api_key');
+  history.replaceState(null, '', '/');
+
+  async function send(path, method = 'GET', body) {
+    const response = await fetch(path, {
+      method, body, headers: { 'x-api-key': key, 'Content-Type': 'application/json' }
+    });
+    if (!response.ok) throw new Error('Could not reach Music Caster. Try scanning the QR code again.');
+    return response;
+  }
+
+  const play = byId('play'), seek = byId('seek'), volume = byId('volume');
+  async function refresh() {
+    try {
+      const state = await (await send('/state/')).json();
+      byId('title').textContent = state.title || 'Nothing playing';
+      byId('artist').textContent = state.artist;
+      const playing = state.status === 'PLAYING';
+      play.dataset.action = playing ? 'pause' : 'play';
+      play.textContent = playing ? 'Pause' : 'Play';
+      byId('repeat').textContent = 'Repeat ' + state.repeat;
+      byId('shuffle').textContent = state.shuffle ? 'Shuffle on' : 'Shuffle off';
+      if (!seek.matches(':active')) {
+        seek.disabled = !(state.track_length > 0);
+        seek.max = state.track_length;
+        seek.value = state.track_position;
+      }
+      if (!volume.matches(':active')) volume.value = state.volume;
+      byId('error').textContent = '';
+    } catch (error) {
+      byId('error').textContent = error.message;
+    }
+  }
+
+  async function command(path, body) {
+    try {
+      await send(path, 'POST', body);
+      await refresh();
+    } catch (error) {
+      byId('error').textContent = error.message;
+    }
+  }
+
+  for (const button of document.querySelectorAll('button')) {
+    button.onclick = () => command('/action/' + button.dataset.action);
+  }
+  seek.onchange = () => command('/action/seek?position=' + seek.value);
+  volume.onchange = () => command('/change-setting/', JSON.stringify({ setting_name: 'volume', value: Number(volume.value) }));
+  refresh();
+  setInterval(refresh, 2000);
+</script>
+</html>

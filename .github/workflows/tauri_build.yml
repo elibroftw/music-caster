@@ -7,8 +7,9 @@ on:
     branches: '*'
 concurrency:
   cancel-in-progress: true
-  # we want to group based on the push type not the ref
-  group: ${{ github.ref_type }}
+  # Keep release pushes grouped by type. An unrelated review must not
+  # cancel a release build or another component's review.
+  group: ${{ github.event_name == 'pull_request' && github.ref || github.ref_type }}
 env:
   APP_NAME: "Music Caster"
 
@@ -220,7 +221,7 @@ jobs:
         if: startsWith(matrix.platform, 'ubuntu')
         run: |
           sudo apt update
-          xargs sudo apt install -y < environment/apt_packages.txt
+          xargs sudo apt install -y < app/environment/apt_packages.txt
           sudo apt-get install -y xdg-utils --fix-missing
 
       - name: Install frontend dependencies
@@ -315,7 +316,7 @@ jobs:
             libappindicator-gtk3-devel \
             rpm-build rpmdevtools \
             python3 python3-pip python3-devel \
-            portaudio-devel \
+            portaudio-devel alsa-lib-devel \
             patchelf \
             desktop-file-utils
 

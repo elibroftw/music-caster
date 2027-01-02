@@ -130,7 +130,8 @@ fn collect_descendants(system: &System, root_pid: Pid) -> VecDeque<Pid> {
 pub struct MusicCasterDaemon {}
 
 pub fn update_resume_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-  app.path()
+  app
+    .path()
     .app_data_dir()
     .map(|dir| dir.join("update-playback.json"))
     .map_err(|e| e.to_string())
