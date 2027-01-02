@@ -1,0 +1,15 @@
+[package]
+name = "mc-sources"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+dunce = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "process", "rt", "time"] }
+url = "2"
+walkdir = "2"
+
+[dev-dependencies]
+tempfile = "3"
