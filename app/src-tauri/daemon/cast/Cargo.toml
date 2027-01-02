@@ -1,0 +1,11 @@
+[package]
+name = "mc-cast"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+mdns-sd = { version = "0.23", default-features = false, features = ["async"] }
+oxicast = { version = "0.0.5", default-features = false }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+uuid = "1"
