@@ -399,6 +399,47 @@ pub async fn api_get_state(state: State<'_, DaemonState>) -> Result<PlayerStatus
     .map_err(|e| e.to_string())
 }
 
+/// Capture playback immediately before installation, not when the download starts.
+/// The separate, version-bound file also works when the Windows installer relaunches
+/// the application itself and when persistent queues are disabled.
+#[tauri::command]
+pub async fn api_prepare_update_playback(
+  app: tauri::AppHandle,
+  state: State<'_, DaemonState>,
+  version: String,
+) -> Result<(), String> {
+  api_clear_update_playback(app.clone())?;
+  let url = format!("{}/update-playback/", state.read().await.get_base_url());
+  let response = reqwest::Client::new()
+    .get(url)
+    .timeout(std::time::Duration::from_secs(3))
+    .send()
+    .await
+    .map_err(|e| e.to_string())?
+    .error_for_status()
+    .map_err(|e| e.to_string())?;
+  let snapshot = response
+    .json::<Option<serde_json::Map<String, serde_json::Value>>>()
+    .await
+    .map_err(|e| e.to_string())?;
+  if let Some(mut snapshot) = snapshot {
+    snapshot.insert("version".to_string(), serde_json::json!(version));
+    let path = crate::sidecar_utils::update_resume_path(&app)?;
+    std::fs::write(path, serde_json::Value::Object(snapshot).to_string())
+      .map_err(|e| e.to_string())?;
+  }
+  Ok(())
+}
+
+#[tauri::command]
+pub fn api_clear_update_playback(app: tauri::AppHandle) -> Result<(), String> {
+  match std::fs::remove_file(crate::sidecar_utils::update_resume_path(&app)?) {
+    Ok(()) => Ok(()),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
 #[derive(Serialize, Deserialize, Default)]
 pub struct PlayUrisOptions {
   #[serde(skip_serializing_if = "Option::is_none")]

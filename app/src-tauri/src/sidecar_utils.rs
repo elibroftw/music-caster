@@ -129,6 +129,34 @@ fn collect_descendants(system: &System, root_pid: Pid) -> VecDeque<Pid> {
 
 pub struct MusicCasterDaemon {}
 
+pub fn update_resume_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+  app.path()
+    .app_data_dir()
+    .map(|dir| dir.join("update-playback.json"))
+    .map_err(|e| e.to_string())
+}
+
+fn snapshot_matches_version(snapshot: &str, version: &str) -> bool {
+  serde_json::from_str::<serde_json::Value>(snapshot)
+    .is_ok_and(|value| value.get("version").and_then(|v| v.as_str()) == Some(version))
+}
+
+pub fn update_resume_pending(app: &tauri::AppHandle) -> bool {
+  let Ok(path) = update_resume_path(app) else {
+    return false;
+  };
+  let Ok(snapshot) = std::fs::read_to_string(&path) else {
+    return false;
+  };
+  if snapshot_matches_version(&snapshot, &app.package_info().version.to_string()) {
+    true
+  } else {
+    // A failed update must not cause autoplay on an ordinary launch.
+    let _ = std::fs::remove_file(path);
+    false
+  }
+}
+
 impl SidecarConfig for MusicCasterDaemon {
   fn binary_name() -> &'static str {
     "music-caster-daemon"
@@ -162,6 +190,23 @@ impl SidecarConfig for MusicCasterDaemon {
       settings_path,
     ];
     sidecar_args.extend(app_args);
+    if update_resume_pending(app_handle) {
+      sidecar_args.push("--resume-after-update".into());
+    }
     sidecar_args
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::snapshot_matches_version;
+
+  #[test]
+  fn update_resume_requires_matching_version() {
+    let snapshot = r#"{"version":"6.5.0","position":12.5}"#;
+    assert!(snapshot_matches_version(snapshot, "6.5.0"));
+    assert!(!snapshot_matches_version(snapshot, "6.4.11"));
+    assert!(!snapshot_matches_version("{}", "6.5.0"));
+    assert!(!snapshot_matches_version("invalid", "6.5.0"));
   }
 }

@@ -1,7 +1,7 @@
 import { AppShell, Button, Progress, Space, Tabs, Text, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { useElementSize, useHotkeys, useInterval, useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import * as tauriEvent from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
@@ -144,7 +144,7 @@ export default function () {
 		let lastLoggedPercent = 0;
 		tauriLogger.info(`Updater: downloading v${update.version} (current: ${update.currentVersion})`);
 		try {
-			await update.downloadAndInstall(event => {
+			await update.download(event => {
 				switch (event.event) {
 					case 'Started':
 						contentLength = event.data.contentLength ?? 0;
@@ -179,7 +179,7 @@ export default function () {
 						break;
 					}
 					case 'Finished':
-						tauriLogger.info(`Updater: download finished (${downloaded} bytes), verifying signature and launching installer`);
+						tauriLogger.info(`Updater: download finished (${downloaded} bytes), verifying signature`);
 						notifications.update({
 							id: 'UPDATE_NOTIF',
 							title: t('installingUpdate', { v: update.version }),
@@ -192,9 +192,18 @@ export default function () {
 						break;
 				}
 			});
+			try {
+				await invoke('api_prepare_update_playback', { version: update.version });
+			} catch (error) {
+				tauriLogger.warn(`Updater: could not capture playback: ${fmtError(error)}`);
+			}
+			await update.install();
 			tauriLogger.info('Updater: install complete, relaunching');
 			await relaunch();
 		} catch (error) {
+			await invoke('api_clear_update_playback').catch(error => {
+				tauriLogger.warn(`Updater: could not clear playback snapshot: ${fmtError(error)}`);
+			});
 			tauriLogger.error(`Updater: failed to install v${update.version}: ${fmtError(error)}`);
 			notifications.update({
 				id: 'UPDATE_NOTIF',

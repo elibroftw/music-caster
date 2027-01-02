@@ -246,6 +246,8 @@ pub fn run() {
       api_toggle_repeat,
       api_toggle_shuffle,
       api_get_state,
+      api_prepare_update_playback,
+      api_clear_update_playback,
       api_play_uris,
       api_exit,
       api_exit_app,
@@ -326,6 +328,7 @@ pub fn run() {
 
       // Start music caster daemon automatically after database is initialized
       let app_handle: tauri::AppHandle = app.handle().clone();
+      let resume_after_update = sidecar_utils::update_resume_pending(&app_handle);
       if let Err(e) = start_music_caster_daemon(&app_handle) {
         log::error!("Failed to start Music Caster daemon: {}", e);
       }
@@ -335,7 +338,9 @@ pub fn run() {
       let cwd = std::env::current_dir()
         .map(|dir| dir.to_string_lossy().into_owned())
         .unwrap_or_default();
-      play_uris_when_ready(app.handle().clone(), file_args(&args, &cwd));
+      if !resume_after_update {
+        play_uris_when_ready(app.handle().clone(), file_args(&args, &cwd));
+      }
 
       #[cfg(desktop)]
       {

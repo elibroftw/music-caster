@@ -117,6 +117,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Music Caster')
     parser.add_argument('--debug', '-d', default=False, action='store_true', help='allows more than one music caster instance and no telemetry')
     parser.add_argument('--start-playing', default=False, action='store_true', help='resume or shuffle play all')
+    parser.add_argument('--resume-after-update', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--queue', '-q', default=False, action='store_true', help='uris are queued rather than immediately played')
     parser.add_argument('--playnext', '-n', default=False, action='store_true', help='paths are added to "next up"')
     parser.add_argument('--urlprotocol', default=False, action='store_true', help='launched using uri protocol')
@@ -1123,6 +1124,16 @@ if __name__ == '__main__':
             now_playing["file_name"] = music_queue[0] if music_queue else ''
             now_playing["queue_position"] = len(done_queue)
         return jsonify(now_playing)
+
+
+    @app.get('/update-playback/')
+    def api_update_playback():
+        # Only active music should autoplay after an update. Preserve the actual
+        # three queues even if the persistent queue setting is disabled.
+        if not playing_status.playing() or sar.alive or not music_queue:
+            return jsonify(None)
+        return jsonify({'position': get_track_position(),
+                        'queues': {'done': list(done_queue), 'music': list(music_queue), 'next': list(next_queue)}})
 
 
     # Returns UI strings; The data cannot be processed further
@@ -3498,29 +3509,42 @@ if __name__ == '__main__':
             end_time = time.monotonic() + WAIT_TIMEOUT
             while not change_device(args.device) and time.monotonic() < end_time:
                 time.sleep(0.3)
-        if args.uris or args.start_playing:
+        update_snapshot = None
+        if args.resume_after_update:
+            snapshot_path = SETTINGS_FILE.with_name('update-playback.json')
+            try:
+                with snapshot_path.open(encoding='utf-8') as snapshot_file:
+                    update_snapshot = json.load(snapshot_file)
+            except (OSError, ValueError):
+                app_log.exception('Could not restore update playback snapshot')
+            finally:
+                # One shot: normal launches must continue to respect persistent_queue.
+                with suppress(OSError):
+                    snapshot_path.unlink()
+        if args.uris or args.start_playing or update_snapshot:
             # wait until previous device has been found or cannot be found
             end_time = time.monotonic() + WAIT_TIMEOUT
             while not change_device(settings['device']) and time.monotonic() < end_time:
                 time.sleep(0.3)
-        if args.uris:
+        if args.uris and not update_snapshot:
             if args.uris[0].lower().replace(' ', '').replace('_', '') == 'systemaudio':
                 play_system_audio()
             else:
                 play_uris(args.uris, queue_uris=args.queue, play_next=args.playnext)
-        elif settings['persistent_queue']:
-            # load saved queues from settings.json
+        elif update_snapshot or settings['persistent_queue']:
+            # The one-shot update snapshot takes precedence over persistent settings.
+            saved_queues = update_snapshot['queues'] if update_snapshot else settings['queues']
             for queue_name in {'done', 'music', 'next'}:
                 queue = {'done': done_queue, 'music': music_queue, 'next': next_queue}[queue_name]
-                for file_or_url in settings['queues'].get(queue_name, []):
+                for file_or_url in saved_queues.get(queue_name, []):
                     if valid_audio_file(file_or_url) or file_or_url.startswith('http'):
                         queue.append(file_or_url)
                         uris_to_scan.put(file_or_url)
             # position = args.position || previous session's position
-            track_position = args.position
-            if track_position == 0 and settings['position'] > 0:
+            track_position = update_snapshot['position'] if update_snapshot else args.position
+            if not update_snapshot and track_position == 0 and settings['position'] > 0:
                 track_position = settings['position']
-            if args.start_playing:
+            if update_snapshot or args.start_playing:
                 if not music_queue:
                     if next_queue:
                         music_queue.append(next_queue.popleft())
@@ -3528,7 +3552,7 @@ if __name__ == '__main__':
                         music_queue.extend(done_queue)
                         done_queue.clear()
                 if music_queue:
-                    play(position=track_position, autoplay=not args.queue)
+                    play(position=track_position, autoplay=bool(update_snapshot) or not args.queue)
             elif track_position and music_queue:
                 # restore position
                 play(position=track_position, autoplay=False)
